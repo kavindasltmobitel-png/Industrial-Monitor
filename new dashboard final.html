@@ -1,0 +1,258 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Industrial Monitoring System Pro</title>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/8.10.0/firebase-app.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/8.10.0/firebase-database.js"></script>
+    <style>
+        :root {
+            --neon-cyan: #00d2ff;
+            --dark-blue: #020d1a;
+            --border-blue: #0a4275;
+            --warning-red: #ff003c;
+            --panel-bg: rgba(5, 20, 35, 0.9);
+        }
+
+        body {
+            background-color: var(--dark-blue);
+            color: var(--neon-cyan);
+            font-family: 'Segoe UI', sans-serif;
+            margin: 0;
+            padding: 15px;
+            overflow: hidden;
+            background-image: linear-gradient(rgba(0, 210, 255, 0.05) 1px, transparent 1px), 
+                              linear-gradient(90deg, rgba(0, 210, 255, 0.05) 1px, transparent 1px);
+            background-size: 30px 30px;
+        }
+
+        .header {
+            text-align: center;
+            font-size: 24px;
+            font-weight: bold;
+            letter-spacing: 4px;
+            margin-bottom: 20px;
+            text-shadow: 0 0 10px var(--neon-cyan);
+        }
+
+        .main-container {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            grid-template-rows: auto auto;
+            gap: 15px;
+            max-width: 1400px;
+            margin: auto;
+        }
+
+        .panel {
+            background: var(--panel-bg);
+            border: 1px solid var(--border-blue);
+            border-radius: 4px;
+            padding: 10px;
+            position: relative;
+        }
+
+        .panel-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            border-bottom: 1px solid var(--border-blue);
+            padding-bottom: 5px;
+            margin-bottom: 10px;
+        }
+
+        .title { font-size: 18px; text-transform: uppercase; }
+
+        .bar-container { display: flex; gap: 2px; }
+        .bar-segment { width: 10px; height: 20px; background: #061a2b; border: 0.5px solid #0a4275; }
+        .bar-segment.active-t { background: #00d2ff; box-shadow: 0 0 8px #00d2ff; }
+        .bar-segment.active-h { background: #ff9f1c; box-shadow: 0 0 8px #ff9f1c; }
+
+        .content-area { display: flex; height: 200px; }
+        .chart-box { flex: 3; position: relative; }
+        .data-box { flex: 1; display: flex; flex-direction: column; justify-content: center; padding-left: 10px; }
+
+        .stat-line { border: 1px solid var(--border-blue); margin-bottom: 5px; padding: 5px; background: rgba(0,0,0,0.3); }
+        .stat-label { font-size: 10px; color: #aaa; }
+        .stat-value { font-size: 22px; font-weight: bold; color: #ff9f1c; }
+
+        /* WARNING MODAL */
+        #warning-modal {
+            display: none;
+            position: fixed;
+            top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(0, 5, 15, 0.9);
+            z-index: 1000;
+            justify-content: center; align-items: center;
+        }
+
+        .warning-frame {
+            width: 600px;
+            border: 2px solid var(--neon-cyan);
+            background: rgba(2, 13, 26, 0.95);
+            padding: 20px;
+            text-align: center;
+            box-shadow: 0 0 30px rgba(0, 210, 255, 0.4);
+        }
+
+        .warning-inner {
+            border: 1px solid var(--neon-cyan);
+            padding: 20px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+        }
+
+        .warning-top {
+            display: flex; align-items: center; gap: 20px;
+            font-size: 28px; font-weight: bold;
+        }
+
+        .triangle {
+            width: 0; height: 0;
+            border-left: 25px solid transparent;
+            border-right: 25px solid transparent;
+            border-bottom: 45px solid var(--neon-cyan);
+            position: relative;
+        }
+        .triangle::after {
+            content: "!"; position: absolute; top: 12px; left: -4px;
+            color: var(--dark-blue); font-size: 25px; font-weight: bold;
+        }
+
+        .warning-msg { margin-top: 15px; font-size: 14px; color: var(--neon-cyan); letter-spacing: 2px; }
+
+        .bottom-item { height: 100px; display: flex; flex-direction: column; justify-content: center; }
+    </style>
+</head>
+<body>
+
+    <div class="header">INDUSTRIAL MONITORING SYSTEM PRO</div>
+
+    <div class="main-container">
+        <div class="panel">
+            <div class="panel-header">
+                <div class="title">Temperature</div>
+                <div class="bar-container" id="t-bars"></div>
+            </div>
+            <div class="content-area">
+                <div class="chart-box"><canvas id="tChart"></canvas></div>
+                <div class="data-box">
+                    <div class="stat-line"><div class="stat-label">Current:</div><div class="stat-value" id="t-val">--</div></div>
+                </div>
+            </div>
+        </div>
+
+        <div class="panel">
+            <div class="panel-header">
+                <div class="title">Humidity</div>
+                <div class="bar-container" id="h-bars"></div>
+            </div>
+            <div class="content-area">
+                <div class="chart-box"><canvas id="hChart"></canvas></div>
+                <div class="data-box">
+                    <div class="stat-line"><div class="stat-label">Current:</div><div class="stat-value" id="h-val" style="color:#4ecca3">--</div></div>
+                </div>
+            </div>
+        </div>
+
+        <div class="panel bottom-item">
+            <div style="color: #ff003c; font-size: 12px;">[SYSTEM] ACTIVE MONITORING...</div>
+        </div>
+        <div class="panel bottom-item">
+            <div style="font-size: 18px;">System Health: <span style="color:#4ecca3">EXCELLENT</span></div>
+        </div>
+    </div>
+
+    <div id="warning-modal">
+        <div class="warning-frame">
+            <div class="warning-inner">
+                <div class="warning-top">
+                    <div>WARNING!</div>
+                    <div class="triangle"></div>
+                    <div>WARNING!</div>
+                </div>
+                <div class="warning-msg">DANGER AREA BREACH DETECTED!</div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // --- මෙන්න මෙතනට තමයි ඔයාගේ CONFIG එක දැම්මේ ---
+        const firebaseConfig = {
+            apiKey: "AIzaSyDMV-qMB3jEsUrS7R67y6BrCAZxZfu5hoM",
+            authDomain: "industrial-system-online.firebaseapp.com",
+            databaseURL: "https://industrial-system-online-default-rtdb.firebaseio.com",
+            projectId: "industrial-system-online",
+            storageBucket: "industrial-system-online.firebasestorage.app",
+            messagingSenderId: "1056566858524",
+            appId: "1:1056566858524:web:a91a48a8b6b980ed4ee0d9",
+            measurementId: "G-555FQ44M56"
+        };
+
+        // Firebase initialize කිරීම
+        firebase.initializeApp(firebaseConfig);
+        const db = firebase.database();
+
+        // Chart setup
+        function initChart(id, color) {
+            return new Chart(document.getElementById(id), {
+                type: 'line',
+                data: {
+                    labels: Array(20).fill(''),
+                    datasets: [{
+                        data: Array(20).fill(0),
+                        borderColor: color,
+                        borderWidth: 2,
+                        fill: true,
+                        backgroundColor: color + '11',
+                        tension: 0.3,
+                        pointRadius: 0
+                    }]
+                },
+                options: { responsive: true, maintainAspectRatio: false, scales: { y: { display: false }, x: { display: false } }, plugins: { legend: { display: false } } }
+            });
+        }
+
+        const tChart = initChart('tChart', '#00d2ff');
+        const hChart = initChart('hChart', '#ff9f1c');
+
+        function drawBars(id, count, cls) {
+            const el = document.getElementById(id);
+            el.innerHTML = '';
+            for(let i=0; i<15; i++) {
+                const s = document.createElement('div');
+                s.className = 'bar-segment' + (i < count ? ' '+cls : '');
+                el.appendChild(s);
+            }
+        }
+
+        // Database එකෙන් real-time දත්ත කියවීම
+        db.ref('system').on('value', (s) => {
+            const d = s.val();
+            if(!d) return;
+
+            document.getElementById('t-val').innerText = d.temp.toFixed(1) + "°C";
+            document.getElementById('h-val').innerText = d.hum.toFixed(1) + "%";
+
+            // Charts update
+            tChart.data.datasets[0].data.push(d.temp);
+            tChart.data.datasets[0].data.shift();
+            tChart.update();
+
+            hChart.data.datasets[0].data.push(d.hum);
+            hChart.data.datasets[0].data.shift();
+            hChart.update();
+
+            // Bars update
+            drawBars('t-bars', Math.floor(d.temp/3.5), 'active-t');
+            drawBars('h-bars', Math.floor(d.hum/6.5), 'active-h');
+
+            // IR Alert showing
+            document.getElementById('warning-modal').style.display = d.ir ? 'flex' : 'none';
+        });
+    </script>
+</body>
+</html>
